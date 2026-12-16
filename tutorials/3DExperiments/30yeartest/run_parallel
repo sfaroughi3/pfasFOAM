@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+. $WM_PROJECT_DIR/bin/tools/RunFunctions
+
+runApplication blockMesh
+
+./hydrostaticInit/Allrun
+cp hydrostaticInit/0/h 0/h
+
+python heteropermeability.py
+
+runApplication decomposePar -force -constant
+mpirun -np 1024 pfasFOAMnewtimestepper -parallel > log.pfasFOAM 2>&1
+runApplication reconstructPar

@@ -7,6 +7,7 @@
     C_sorption = C_sorption.oldTime();
     //- Rewind time
     runTime.setTime(runTime.value()-runTime.deltaTValue(),runTime.timeIndex());
+    runTime.restoreWriteState();
     //- Recompute time step
     iterPFAS += 1;
     iterPicard += 1;
@@ -14,6 +15,7 @@
     #include "setDeltaT.H"
     //- Update new time
     runTime.setTime(runTime.value()+runTime.deltaTValue(),runTime.timeIndex());
+    runTime.updateWriteState();
     //- Update properties
     #include "updateProperties.H"
 }

@@ -39,16 +39,12 @@ fvScalarMatrix CEqn
     (
         fvm::ddt(theta,C_normal)
         + Faw * fvm::ddt(Aaw, Kaw, C_normal)
-        //+ rhob * fvm::Sp(Fsorption * Kfit * cpow/ runTime.deltaT(), C_normal)
-        + rhob * Fsorption*Kfit * fvm::ddt(cpow, C_normal) // shouldn't this be cpowcurr??
-        + fvm::Sp(rhob * alpha_s * (1 - Fsorption) * Kfit * cpow, C_normal)
-        + fvm::Sp(alpha_aw *(1 - Faw)*Aaw*Kaw, C_normal)
+        + rhob * Fsorption*Kfit * fvm::ddt(cpow, C_normal)
         + fvm::div(phi, C_normal, "div(phi,C_normal)")
         - fvm::laplacian(theta*dispersioncoeff, C_normal, "laplacian(Deff,C_normal)")
         ==
-        rhob * alpha_s * C_sorption
-        + alpha_aw  * C_airwater
-        //+ rhob * Fsorption* Kfit * cpowold / runTime.deltaT()
+        - rhob * alpha_s * ((1- Fsorption) * Kfit * cpowcurr - C_sorption)
+        - alpha_aw  * ((1-Faw) * Aaw*Kaw * C_normal - C_airwater)
     );
 
 CEqn.relax();

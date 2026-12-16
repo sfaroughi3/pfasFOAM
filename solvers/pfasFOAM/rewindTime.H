@@ -4,12 +4,14 @@
     porousModel->rewindTime();
     //- Rewind time
     runTime.setTime(runTime.value()-runTime.deltaTValue(),runTime.timeIndex());
+    runTime.restoreWriteState();
     //- Recompute time step
     iterPicard += 1;
     iterNewton += 1;
     #include "setDeltaT.H"
     //- Update new time
     runTime.setTime(runTime.value()+runTime.deltaTValue(),runTime.timeIndex());
+    runTime.updateWriteState();
     //- Update properties
     #include "updateProperties.H"
 }

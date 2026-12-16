@@ -1,7 +1,15 @@
 //- solve the PFAS transport equation
 C_normal.storePrevIter();
 
-#include "Updateaw.H"
+Sw = theta/thetamax;
+forAll(Sw, i)
+{
+    if(Sw[i] >= 1.0)
+    {
+        Sw[i] = 1.0;
+    }
+}
+Aaw = Sw * Sw * xtwo + Sw * xone + xzero;
 Kaw = sigma_0 * b_PFAS / (R_gas * T_amb  * (a_PFAS + max(verytiny, C_normal) - verytiny));
 cpow = pow( max(verytiny, C_normal.prevIter() - verytiny), N_power-1);
 cpowcurr = pow(max(verytiny, C_normal) - verytiny, N_power);
@@ -31,16 +39,12 @@ fvScalarMatrix CEqn
     (
         fvm::ddt(theta,C_normal)
         + Faw * fvm::ddt(Aaw, Kaw, C_normal)
-        //+ rhob * fvm::Sp(Fsorption * Kfit * cpow/ runTime.deltaT(), C_normal)
-        + rhob * Fsorption*Kfit * fvm::ddt(cpow, C_normal) // shouldn't this be cpowcurr??
-        + fvm::Sp(rhob * alpha_s * (1 - Fsorption) * Kfit * cpow, C_normal)
-        + fvm::Sp(alpha_aw *(1 - Faw)*Aaw*Kaw, C_normal)
+        + rhob * Fsorption*Kfit * fvm::ddt(cpow, C_normal)
         + fvm::div(phi, C_normal, "div(phi,C_normal)")
         - fvm::laplacian(theta*dispersioncoeff, C_normal, "laplacian(Deff,C_normal)")
         ==
-        rhob * alpha_s * C_sorption
-        + alpha_aw  * C_airwater
-        //+ rhob * Fsorption* Kfit * cpowold / runTime.deltaT()
+        - rhob * alpha_s * ((1- Fsorption) * Kfit * cpowcurr - C_sorption)
+        - alpha_aw  * ((1-Faw) * Aaw*Kaw * C_normal - C_airwater)
     );
 
 CEqn.relax();

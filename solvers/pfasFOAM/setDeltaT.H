@@ -33,51 +33,102 @@ if(adjustTimeStep)
     }
 
     //- Patch event starting (stiff boundary condition change)
-    //  => strong time step reduction
-    forAll(patchEventList,patchEventi)
+    //  => time step reduction by dTFactEvent, applied ONCE per time step
+    //     even if several event files / patches change at the same date
+    //     (e.g. topInject + topNoFlux from waterinjection.dat and
+    //      topInject from cflux.dat all change at the same date).
     {
-        if (patchEventList[patchEventi]->iterator() != patchEventIteratorOld[patchEventi])
+        bool newPatchEventStarted = false;
+
+        forAll(patchEventList, patchEventi)
         {
-            patchEventIteratorOld[patchEventi] = patchEventList[patchEventi]->iterator();
-            Info << "Patch event " << patchEventList[patchEventi]->name()
-                << " starting => reducing time step by factor dTFactEvent" << endl;
+            const label it = label(patchEventList[patchEventi]->iterator());
+
+            if (it != patchEventIteratorOld[patchEventi])
+            {
+                patchEventIteratorOld[patchEventi] = it;
+                newPatchEventStarted = true;
+                Info << "Patch event " << patchEventList[patchEventi]->name()
+                     << " starting" << endl;
+            }
+        }
+
+        if (newPatchEventStarted)
+        {
+            Info << "=> reducing time step by factor dTFactEvent = "
+                 << dTFactEvent << endl;
             runTime.setDeltaT(max(minDeltaT, dTFactEvent*runTime.deltaTValue()));
         }
     }
 
-    //-Adjust time step to explicitly compute (water) event time
-    scalar timeOfNextEvent = GREAT;
+    //- Adjust the time step so that a step ends exactly on the next target
+    //  time: the next event date (water source event AND all patch events),
+    //  the next write time (adjustableRunTime) and endTime.
+    //  NOTE: OpenFOAM's own write-time adjustment (inside Time::setDeltaT)
+    //  is overwritten by setDeltaTNoAdjust below, so the write time must be
+    //  part of the target here, otherwise fields are written at the step
+    //  nearest to the write time (e.g. 29999.988405 instead of 30000).
     if (eventTimeTracking)
     {
-        if (eventIsPresent_water) timeOfNextEvent = min(timeOfNextEvent,event_water.currentEventEndTime());
+        const scalar tNow = runTime.value();
+        scalar timeOfNextTarget = GREAT;
 
-        scalar timeToNextEvent = timeOfNextEvent-runTime.value();
-        scalar nSteps =  timeToNextEvent/runTime.deltaTValue();
-        if ((nSteps < labelMax) && (nSteps != 0))
+        if (eventIsPresent_water)
         {
-            const label nStepsToNextEvent = label(max(nSteps, 1) + 0.99);
-            runTime.setDeltaTNoAdjust(timeToNextEvent/nStepsToNextEvent);
+            timeOfNextTarget = min(timeOfNextTarget, event_water.currentEventEndTime());
         }
 
-        //- To handle close event times (inferior to current timestep)
-        if (nSteps == 0)
+        forAll(patchEventList, patchEventi)
         {
-            scalar timeToCloseEvent = GREAT;
-            if (eventIsPresent_water)
+            timeOfNextTarget = min
+            (
+                timeOfNextTarget,
+                patchEventList[patchEventi]->currentEventEndTime()
+            );
+        }
+
+        //- next write time (same definition as Time::adjustDeltaT)
+        const word writeControlName(runTime.controlDict().lookup("writeControl"));
+        if (writeControlName == "adjustableRunTime")
+        {
+            const scalar writeInterval =
+                readScalar(runTime.controlDict().lookup("writeInterval"));
+            const scalar tBegin = runTime.beginTime().value();
+
+            if (writeInterval > 0)
             {
-                if (event_water.currentEventEndTime() != runTime.value())
-                {
-                    timeToCloseEvent = min(timeToCloseEvent,event_water.currentEventEndTime()-runTime.value());
-                }
+                const scalar nWritten =
+                    std::floor((tNow - tBegin + eventTimeTolerance)/writeInterval);
+                timeOfNextTarget = min
+                (
+                    timeOfNextTarget,
+                    tBegin + (nWritten + 1)*writeInterval
+                );
             }
-            forAll(patchEventList,patchEventi)
+        }
+
+        //- end time
+        if (runTime.endTime().value() - tNow > eventTimeTolerance)
+        {
+            timeOfNextTarget = min(timeOfNextTarget, runTime.endTime().value());
+        }
+
+        const scalar timeToNextTarget = timeOfNextTarget - tNow;
+
+        //- currentEventEndTime() returns GREAT once a file is exhausted
+        if (timeOfNextTarget < 0.5*GREAT && timeToNextTarget > eventTimeTolerance)
+        {
+            const scalar nSteps = timeToNextTarget/runTime.deltaTValue();
+
+            if (nSteps < labelMax)
             {
-                if (patchEventList[patchEventi]->currentEventEndTime() != runTime.value())
-                {
-                    timeToCloseEvent = min(timeToCloseEvent,patchEventList[patchEventi]->currentEventEndTime()-runTime.value());
-                }
+                //- smallest whole number of equal steps that does not exceed
+                //  the time step chosen above (never increases deltaT)
+                const label nStepsToNextTarget =
+                    max(label(1), label(std::ceil(nSteps - 1e-6)));
+
+                runTime.setDeltaTNoAdjust(timeToNextTarget/nStepsToNextTarget);
             }
-            runTime.setDeltaTNoAdjust(min(runTime.deltaTValue(),timeToCloseEvent));
         }
     }
 

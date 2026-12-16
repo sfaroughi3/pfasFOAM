@@ -50,6 +50,7 @@ Application
 #include "eventInfiltration.H"
 #include "eventFlux.H"
 #include "timestepManager.H"
+#include "pfasTime.H"
 
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 using namespace Foam;
@@ -58,7 +59,9 @@ int main(int argc, char *argv[])
 {
     #include "setRootCase.H"
     #include "../headerPFAS.H"
-    #include "createTime.H"
+    //- Time with rewind-safe write bookkeeping (see pfasTime.H)
+    Foam::Info<< "Create time\n" << Foam::endl;
+    Foam::pfasTime runTime(Foam::Time::controlDictName, args);
     #include "createMesh.H"
     #include "readGravitationalAcceleration.H"
     #include "createFields.H"
@@ -75,13 +78,18 @@ int main(int argc, char *argv[])
     label iterPicard=0;
     label iterNewton=0;
     label iterPFAS=0;
+    scalar deltahIter = 1;
+    scalar hEqnResidual = 1.00001;
+    scalar PFASResidual = 1.00001;
+    scalar hEqnRes = 1.00001;
 
     while (runTime.run())
     {
-        if (eventIsPresent_water)  event_water.updateIndex(runTime.value());
-        forAll(patchEventList,patchEventi) patchEventList[patchEventi]->updateIndex(runTime.value());
+        if (eventIsPresent_water)  event_water.updateIndex(runTime.value() + eventTimeTolerance);
+        forAll(patchEventList,patchEventi) patchEventList[patchEventi]->updateIndex(runTime.value() + eventTimeTolerance);
         #include "setDeltaT.H"
 
+        runTime.storeWriteState();
         runTime++;
 
 noConvergence :
@@ -89,10 +97,11 @@ noConvergence :
 
         //- Compute source term
         #include "computeSourceTerm.H"
-        scalar deltahIter = 1;
-        scalar hEqnResidual = 1.00001;
-        scalar PFASResidual = 1.00001;
-        scalar hEqnRes = 1.00001;
+        #include "updateProperties.H"
+        deltahIter = 1;
+        hEqnResidual = 1.00001;
+        PFASResidual = 1.00001;
+        hEqnRes = 1.00001;
 
         //- 1) Richard's equation (Picard loop)
         iterPicard = 0;

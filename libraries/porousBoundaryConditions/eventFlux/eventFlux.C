@@ -6,8 +6,8 @@
       (Nicholas T. Baker & Salah A. Faroughi), 2026
 
   Modifications (2026):
-      - None to the code of this file; it is unchanged from the upstream
-        source (apart from this header).
+      - Added guards for initialization and more robust
+        parallelizable behavior
 
   License:
       SPDX-License-Identifier: GPL-3.0-or-later
@@ -85,13 +85,23 @@ eventFlux
     patchEventID_(-1),
     eventFile_()
 {
+    // Force initialize values to guard against /NaN and other crashes
+    if (dict.found("value"))
+    {
+        fvPatchScalarField::operator=(scalarField("value", dict, h.size()));
+    }
+    else
+    {
+        fvPatchScalarField::operator=(scalar(0));
+    }
+
     word eventFileName = dict.lookupOrDefault<word>("eventFile","");
     //- Read if backward time scheme is used
     if (internalField().mesh().ddtScheme("source") == "backward")
     {
         isBackwardScheme_ = true;
     }
-    
+
     if (eventFileName != "")
     {
         //- Check if patchEventFile
@@ -197,15 +207,26 @@ void Foam::eventFlux::updateCoeffs()
         valueEvent = eventFile_.dtValue(patchEventID_);
     }
 
-    if ((mag(valueEvent + eventFluxValue_) > SMALL) && (mag(sum(phip_)) < VSMALL))
+    // Fixes sum being not parallelizable safe (Sum -> gSum)
+    const scalar sumPhi = gSum(phip_);
+    const scalar sumPhiDenom = gSum(phip_ + VSMALL);
+
+    if ((mag(valueEvent + eventFluxValue_) > SMALL) && (mag(sumPhi) < VSMALL))
     {
         FatalErrorIn("eventFlux.C")
             << "non-zero fixed flux for C with zero flux field phi" << abort(FatalError);
     }
 
     //- Computing fixed value
-    scalarField results(patch().patch().faceCentres().size());    
-    results = (eventFluxValue_+valueEvent)/sum(phip_+VSMALL);
+    // This is a guard against divide by 0/when a
+    // process doesn't have patch can cause a crash
+    const scalar fixedValue =
+        (sumPhiDenom != 0)
+      ? (eventFluxValue_ + valueEvent)/sumPhiDenom
+      : 0.0;
+
+    scalarField results(patch().patch().faceCentres().size());
+    results = fixedValue;
     operator== (results);
     fixedValueFvPatchScalarField::updateCoeffs();
 }

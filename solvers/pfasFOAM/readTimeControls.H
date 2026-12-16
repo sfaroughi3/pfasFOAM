@@ -47,4 +47,6 @@ if (adjustTimeStep)
 const bool eventTimeTracking =
      runTime.controlDict().lookupOrDefault("eventTimeTracking", false);
 
+const scalar eventTimeTolerance =
+    runTime.controlDict().lookupOrDefault<scalar>("eventTimeTolerance", 1e-8);
 // ************************************************************************* //

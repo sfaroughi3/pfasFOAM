@@ -11,7 +11,7 @@
     Info << endl;
 
     //- tracer mass balance terminal display
-    Kaw = sigma_0 * b_PFAS / (R_gas * T_amb  * (a_PFAS + max(verytiny, C_normal.prevIter()) - verytiny));
+    volScalarField tempKaw = sigma_0 * b_PFAS / (R_gas * T_amb  * (a_PFAS + max(verytiny, C_normal) - verytiny));
     Info<< "Concentration: Min (C) = " << gMin(C_normal.internalField())
         << " Max(C_aq) = " << gMax(C_normal.internalField())
         << endl;
@@ -19,7 +19,7 @@
     scalar cs2int = fvc::domainIntegrate(rhob*C_sorption).value();
     scalar csint = fvc::domainIntegrate(rhob * pow(C_normal,N_power) * Fsorption * Kfit).value() + cs2int;
     scalar caw2int = fvc::domainIntegrate(C_airwater).value();
-    scalar cawint = fvc::domainIntegrate(C_normal * Aaw * Kaw * Faw).value() + caw2int;
+    scalar cawint = fvc::domainIntegrate(C_normal * Aaw * tempKaw * Faw).value() + caw2int;
 
     totalCmassOld = totalCmass;
     totalCmass = caqint + csint + cawint;

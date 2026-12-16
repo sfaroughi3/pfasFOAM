@@ -81,6 +81,16 @@ eventInfiltration
     patchEventID_(-1),
     eventFile_()
 {
+    // NaN guard and initializes field just in case
+    if (dict.found("value"))
+    {
+        fvPatchVectorField::operator=(vectorField("value", dict, h.size()));
+    }
+    else
+    {
+        fvPatchVectorField::operator=(vectorField(fixedInfiltrationValue_*h.nf()));
+    }
+
     word eventFileName = dict.lookupOrDefault<word>("eventFile","");
     Info << nl << "eventFileName " << eventFileName << endl;
 
@@ -176,7 +186,7 @@ void Foam::eventInfiltration::updateCoeffs()
     }
 
     //- Computing fixed value
-    
+
     vectorField updatedFixedValue((fixedInfiltrationValue_+valueEvent)*patch().nf());
     operator== (updatedFixedValue);
     fixedValueFvPatchVectorField::updateCoeffs();
